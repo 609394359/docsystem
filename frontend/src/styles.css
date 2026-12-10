@@ -1,0 +1,83 @@
+:root {
+  --ink: #1f2937;
+  --muted: #6b7280;
+  --accent: #4f46e5;
+  --line: #e5e7eb;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  color: var(--ink);
+  background: #f5f6fa;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+.app-shell { height: 100%; display: flex; flex-direction: column; }
+
+.topbar {
+  height: 60px;
+  flex: 0 0 60px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 6px rgba(17, 24, 39, 0.04);
+  z-index: 10;
+}
+
+.brand { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.brand-mark {
+  width: 32px; height: 32px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, #6366f1, #4338ca);
+  color: white; font-weight: 700; font-size: 16px;
+}
+.brand-name { font-weight: 700; font-size: 17px; letter-spacing: 0.4px; }
+.topnav { display: flex; gap: 6px; }
+.topnav .el-button.active { color: var(--accent); font-weight: 600; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.user-chip { font-size: 14px; color: var(--muted); }
+
+.app-main { flex: 1; min-height: 0; }
+
+.auth-page {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 15% 20%, #e0e7ff 0, transparent 38%),
+              radial-gradient(circle at 85% 80%, #fce7f3 0, transparent 35%), #f8fafc;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 34px 36px 28px;
+  background: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow: 0 20px 60px rgba(49, 46, 129, 0.12);
+}
+
+.auth-card h1 { margin: 18px 0 6px; font-size: 24px; }
+.auth-card .subtitle { margin: 0 0 26px; color: var(--muted); font-size: 14px; }
+.auth-footer { margin-top: 18px; text-align: center; font-size: 13px; color: var(--muted); }
+
+.conflict-preview {
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
