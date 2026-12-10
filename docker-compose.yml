@@ -1,0 +1,11 @@
+version: '3'
+
+services:
+  docsystem:
+    image: docsystem:local
+    pull_policy: never
+    container_name: docsystem
+    ports:
+      - "18888:8080"
+    volumes:
+    -  /vol1/1000/docker/docsystem/data:/data
