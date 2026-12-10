@@ -7,6 +7,7 @@ import DocEditor from '../components/DocEditor.vue';
 const flat = ref([]);
 const revision = ref(0);
 const selectedNode = ref(null);
+const createParentId = ref(null); // null 表示根目录
 const activeDoc = ref(null);
 const filter = ref('');
 const loading = ref(false);
@@ -39,6 +40,15 @@ const treeData = computed(() => {
 });
 
 const docCount = computed(() => flat.value.filter((n) => n.type === 'Document').length);
+const parentTitle = computed(() => {
+  if (!createParentId.value) return '根目录';
+  return flat.value.find((n) => n.nodeId === createParentId.value)?.title || '根目录';
+});
+
+function resetCreateTarget() {
+  createParentId.value = null;
+  selectedNode.value = null;
+}
 
 async function loadTree() {
   loading.value = true;
@@ -52,6 +62,9 @@ async function loadTree() {
     if (activeDoc.value) {
       activeDoc.value = flat.value.find((n) => n.nodeId === activeDoc.value.nodeId) || null;
     }
+    if (createParentId.value && !flat.value.some((n) => n.nodeId === createParentId.value)) {
+      resetCreateTarget();
+    }
   } catch (error) {
     ElMessage.error(messageOf(error, '加载目录失败'));
   } finally {
@@ -60,9 +73,7 @@ async function loadTree() {
 }
 
 function parentForNewNode() {
-  const selected = selectedNode.value;
-  if (!selected) return null;
-  return selected.type === 'Folder' ? selected.nodeId : selected.parentId || null;
+  return createParentId.value;
 }
 
 async function createNode(type) {
@@ -76,7 +87,8 @@ async function createNode(type) {
     });
     await loadTree();
     const node = flat.value.find((n) => n.nodeId === data.node.nodeId);
-    selectedNode.value = node;
+    // 创建完成后回到根目录，便于连续创建同级/一级节点
+    resetCreateTarget();
     if (type === 'Document') {
       activeDoc.value = node;
       if (isMobile.value) drawerOpen.value = false;
@@ -111,6 +123,7 @@ async function removeNode(data) {
     );
     await api.deleteNode(data.nodeId, hasChildren);
     if (selectedNode.value?.nodeId === data.nodeId) selectedNode.value = null;
+    if (createParentId.value === data.nodeId) resetCreateTarget();
     if (activeDoc.value?.nodeId === data.nodeId) activeDoc.value = null;
     await loadTree();
     ElMessage.success('已删除');
@@ -121,14 +134,45 @@ async function removeNode(data) {
 
 function nodeClick(data) {
   selectedNode.value = data;
+  createParentId.value = data.type === 'Folder' ? data.nodeId : data.parentId || null;
   if (data.type === 'Document') activeDoc.value = data;
   if (isMobile.value) drawerOpen.value = false;
 }
 
+function isDescendant(dragId, targetId) {
+  let current = targetId;
+  const seen = new Set();
+  while (current && !seen.has(current)) {
+    if (current === dragId) return true;
+    seen.add(current);
+    current = flat.value.find((n) => n.nodeId === current)?.parentId || null;
+  }
+  return false;
+}
+
 function allowDrop(dragging, target, type) {
-  if (dragging.data.nodeId === target.data.nodeId) return false;
+  const dragId = dragging.data.nodeId;
+  const targetId = target.data.nodeId;
+  if (dragId === targetId) return false;
+  if (isDescendant(dragId, targetId)) return false;
   if (type === 'inner') return target.data.type === 'Folder';
-  return target.data.parentId !== null || type === 'inner';
+  // 拖到一级节点前/后即移动到根目录
+  return true;
+}
+
+async function moveToRoot(data) {
+  try {
+    const { data: result } = await api.patchNode(data.nodeId, {
+      moveToRoot: true,
+      expectedRevision: revision.value
+    });
+    revision.value = result.revision;
+    ElMessage.success('已移至根目录');
+    await loadTree();
+  } catch (error) {
+    ElMessage.error(messageOf(error, '移动失败'));
+    await loadTree();
+  }
 }
 
 async function handleDrop(dragging, target, type) {
@@ -176,8 +220,14 @@ onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncViewport));
         </el-button>
       </div>
       <div class="side-actions">
-        <el-button size="small" @click="createNode('Folder')">新建目录</el-button>
-        <el-button size="small" type="primary" @click="createNode('Document')">新建文档</el-button>
+        <div class="create-target">
+          <span>新建位置：<strong>{{ parentTitle }}</strong></span>
+          <el-button v-if="createParentId" link size="small" @click="resetCreateTarget">根目录</el-button>
+        </div>
+        <div class="action-row">
+          <el-button size="small" @click="createNode('Folder')">新建目录</el-button>
+          <el-button size="small" type="primary" @click="createNode('Document')">新建文档</el-button>
+        </div>
       </div>
       <el-input v-model="filter" placeholder="筛选文档标题" clearable size="small" class="side-filter" />
       <div v-loading="loading" class="tree-wrap">
@@ -197,6 +247,9 @@ onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncViewport));
               <el-icon class="node-icon"><folder v-if="data.type === 'Folder'" /><document v-else /></el-icon>
               <span class="node-label" :title="data.title">{{ data.title }}</span>
               <span class="node-tools">
+                <el-button v-if="data.parentId" link size="small" title="移至根目录" @click.stop="moveToRoot(data)">
+                  <el-icon><top /></el-icon>
+                </el-button>
                 <el-button link size="small" title="重命名" @click.stop="renameNode(data)">
                   <el-icon><edit /></el-icon>
                 </el-button>
@@ -209,7 +262,7 @@ onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncViewport));
         </el-tree>
         <el-empty v-if="!treeData.length && !loading" description="暂无文档，点击上方按钮创建" :image-size="70" />
       </div>
-      <div class="side-tip">拖动节点可调整位置 · 编辑器支持粘贴/拖拽上传图片</div>
+      <div class="side-tip">拖到一级节点前/后可移至根目录 · 编辑器支持粘贴/拖拽上传图片</div>
     </aside>
     <DocEditor :node="activeDoc" />
   </div>
@@ -226,8 +279,14 @@ onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncViewport));
 .mobile-bar, .drawer-mask { display: none; }
 .side-head h2 { margin: 0 0 4px; font-size: 17px; }
 .side-meta { font-size: 12px; color: var(--muted); }
-.side-actions { display: flex; gap: 8px; padding: 8px 18px 12px; }
-.side-actions .el-button { flex: 1; margin: 0; }
+.side-actions { display: flex; flex-direction: column; gap: 8px; padding: 8px 18px 12px; }
+.create-target {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 12px; color: var(--muted);
+}
+.create-target strong { color: var(--accent); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.action-row { display: flex; gap: 8px; }
+.action-row .el-button { flex: 1; margin: 0; }
 .side-filter { margin: 0 18px 10px; width: calc(100% - 36px); }
 .tree-wrap { flex: 1; min-height: 0; overflow: auto; padding: 0 10px; }
 .tree-node { display: flex; align-items: center; gap: 6px; width: 100%; padding-right: 4px; }
