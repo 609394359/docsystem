@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, messageOf } from '../api';
 import DocEditor from '../components/DocEditor.vue';
@@ -10,6 +10,14 @@ const selectedNode = ref(null);
 const activeDoc = ref(null);
 const filter = ref('');
 const loading = ref(false);
+const isMobile = ref(typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
+const drawerOpen = ref(false);
+let mediaQuery = null;
+
+function syncViewport(event) {
+  isMobile.value = event.matches;
+  if (!event.matches) drawerOpen.value = false;
+}
 
 const treeData = computed(() => {
   const source = filter.value.trim()
@@ -69,7 +77,10 @@ async function createNode(type) {
     await loadTree();
     const node = flat.value.find((n) => n.nodeId === data.node.nodeId);
     selectedNode.value = node;
-    if (type === 'Document') activeDoc.value = node;
+    if (type === 'Document') {
+      activeDoc.value = node;
+      if (isMobile.value) drawerOpen.value = false;
+    }
     ElMessage.success('已创建');
   } catch (error) {
     if (error !== 'cancel' && error?.message !== 'cancel') ElMessage.error(messageOf(error, '创建失败'));
@@ -111,6 +122,7 @@ async function removeNode(data) {
 function nodeClick(data) {
   selectedNode.value = data;
   if (data.type === 'Document') activeDoc.value = data;
+  if (isMobile.value) drawerOpen.value = false;
 }
 
 function allowDrop(dragging, target, type) {
@@ -136,17 +148,32 @@ async function handleDrop(dragging, target, type) {
   }
 }
 
-onMounted(loadTree);
+onMounted(() => {
+  loadTree();
+  mediaQuery = window.matchMedia('(max-width: 768px)');
+  mediaQuery.addEventListener('change', syncViewport);
+});
+onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncViewport));
 </script>
 
 <template>
-  <div class="workspace">
-    <aside class="sidebar">
+  <div class="workspace" :class="{ 'mobile-layout': isMobile }">
+    <div v-if="isMobile" class="mobile-bar">
+      <el-button size="small" @click="drawerOpen = true">
+        <el-icon style="margin-right:4px"><menu /></el-icon>目录
+      </el-button>
+      <span class="mobile-title">{{ activeDoc?.title || '我的文档' }}</span>
+    </div>
+    <div v-if="isMobile && drawerOpen" class="drawer-mask" @click="drawerOpen = false" />
+    <aside class="sidebar" :class="{ open: drawerOpen }">
       <div class="side-head">
         <div>
           <h2>我的文档</h2>
           <span class="side-meta">{{ docCount }} 篇文档 · 版本 {{ revision }}</span>
         </div>
+        <el-button v-if="isMobile" class="drawer-close" text aria-label="关闭目录" @click="drawerOpen = false">
+          <el-icon><close /></el-icon>
+        </el-button>
       </div>
       <div class="side-actions">
         <el-button size="small" @click="createNode('Folder')">新建目录</el-button>
@@ -159,7 +186,7 @@ onMounted(loadTree);
           node-key="nodeId"
           :props="{ children: 'children', label: 'title' }"
           :expand-on-click-node="false"
-          :draggable="true"
+          :draggable="!isMobile"
           :allow-drop="allowDrop"
           highlight-current
           @node-click="nodeClick"
@@ -194,7 +221,9 @@ onMounted(loadTree);
   width: 292px; flex: 0 0 292px; display: flex; flex-direction: column;
   background: #fbfcfe; border-right: 1px solid var(--line); min-height: 0;
 }
-.side-head { padding: 20px 18px 10px; }
+.side-head { padding: 20px 18px 10px; display: flex; align-items: center; justify-content: space-between; }
+.drawer-close { display: none; }
+.mobile-bar, .drawer-mask { display: none; }
 .side-head h2 { margin: 0 0 4px; font-size: 17px; }
 .side-meta { font-size: 12px; color: var(--muted); }
 .side-actions { display: flex; gap: 8px; padding: 8px 18px 12px; }
@@ -209,7 +238,23 @@ onMounted(loadTree);
 .tree-node:hover .node-tools { display: inline-flex; gap: 2px; }
 .side-tip { padding: 12px 18px; border-top: 1px solid var(--line); font-size: 11px; color: #94a3b8; line-height: 1.5; }
 :deep(.el-tree-node__content) { height: 34px; }
-@media (max-width: 800px) {
-  .sidebar { width: 220px; flex-basis: 220px; }
+@media (max-width: 768px) {
+  .workspace { flex-direction: column; }
+  .mobile-bar {
+    display: flex; height: 46px; flex: 0 0 46px; align-items: center; gap: 10px;
+    padding: 0 12px; background: #fff; border-bottom: 1px solid var(--line);
+  }
+  .mobile-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer-mask { display: block; position: fixed; inset: 52px 0 0; background: rgba(15,23,42,.35); z-index: 25; }
+  .sidebar {
+    position: fixed; top: 52px; bottom: 0; left: 0; z-index: 30;
+    width: min(86vw, 320px); flex-basis: auto; box-shadow: 6px 0 24px rgba(17,24,39,.12);
+    transform: translateX(-105%); transition: transform .2s ease;
+  }
+  .sidebar.open { transform: translateX(0); }
+  .drawer-close { display: inline-flex; }
+  .side-tip { display: none; }
+  .node-tools, .tree-node:hover .node-tools { display: inline-flex; gap: 2px; }
+  :deep(.el-tree-node__content) { height: 38px; }
 }
 </style>

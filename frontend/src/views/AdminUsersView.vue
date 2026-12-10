@@ -98,6 +98,7 @@ onMounted(load);
       <el-button type="primary" @click="createVisible = true">新建用户</el-button>
     </div>
 
+    <div class="table-scroll">
     <el-table :data="users" v-loading="loading" stripe style="width:100%" row-key="userId">
       <el-table-column prop="username" label="用户名" min-width="140" />
       <el-table-column label="角色" width="100">
@@ -128,6 +129,7 @@ onMounted(load);
         </template>
       </el-table-column>
     </el-table>
+    </div>
 
     <el-dialog v-model="createVisible" title="新建普通用户" width="420px">
       <el-form label-position="top">
@@ -158,4 +160,12 @@ onMounted(load);
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
 .page-head h2 { margin: 0 0 6px; font-size: 21px; }
 .page-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.table-scroll { width: 100%; }
+
+@media (max-width: 768px) {
+  .admin-page { padding: 16px max(12px, env(safe-area-inset-left)); }
+  .page-head { flex-direction: column; gap: 12px; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-scroll :deep(.el-table) { min-width: 760px; }
+}
 </style>

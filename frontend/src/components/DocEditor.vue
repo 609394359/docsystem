@@ -227,5 +227,19 @@ onBeforeUnmount(() => {
 }
 .empty-icon { font-size: 42px; color: #c7d2fe; }
 .editor-empty h3 { margin: 12px 0 4px; color: var(--ink); }
-.editor-empty p { margin: 0; font-size: 13px; }
+.editor-empty p { margin: 0; padding: 0 24px; text-align: center; font-size: 13px; }
+
+@media (max-width: 768px) {
+  .editor-head {
+    height: auto; min-height: 52px; flex: 0 0 auto;
+    padding: 8px 12px; gap: 6px; flex-wrap: wrap;
+  }
+  .title-text { font-size: 15px; }
+  .editor-actions { gap: 6px; }
+  .save-status { max-width: 110px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .editor-body :deep(.md-editor-toolbar-wrapper) { overflow: hidden; }
+  .editor-body :deep(.md-editor-toolbar) { overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap; }
+  .editor-body :deep(.md-editor-preview) { padding: 12px 14px 40px; }
+  .editor-body :deep(.md-editor-preview table) { display: block; overflow-x: auto; }
+}
 </style>

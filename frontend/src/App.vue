@@ -1,7 +1,6 @@
 <script setup>
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessageBox, ElMessage } from 'element-plus';
 import { auth } from './store/auth';
 import { api } from './api';
 
