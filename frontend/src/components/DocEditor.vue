@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { MdEditor, MdPreview } from 'md-editor-v3';
 import 'md-editor-v3/lib/style.css';
 import { ElMessage } from 'element-plus';
@@ -17,6 +17,61 @@ const status = ref('');
 const conflict = ref(null);
 const conflictOpen = ref(false);
 const previewOnly = ref(true);
+const assetBlobs = ref(new Map());
+const assetLoading = ref(0);
+const pendingAssets = new Set();
+const ASSET_URL_RE = /\/api\/assets\/[a-f0-9]{32}\.(jpg|png|gif|webp)/g;
+
+// 文档保存的是 /api/assets/... 路径；渲染时替换为前端解密得到的 Blob URL
+const renderContent = computed({
+  get: () => {
+    let value = content.value || '';
+    for (const [original, blobUrl] of assetBlobs.value) {
+      value = value.split(original).join(blobUrl || '');
+    }
+    return value;
+  },
+  set: (value) => {
+    let restored = value || '';
+    for (const [original, blobUrl] of assetBlobs.value) {
+      if (blobUrl) restored = restored.split(blobUrl).join(original);
+    }
+    content.value = restored;
+  }
+});
+
+function clearAssetBlobs() {
+  for (const blobUrl of assetBlobs.value.values()) {
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+  }
+  assetBlobs.value = new Map();
+  assetLoading.value = 0;
+  pendingAssets.clear();
+}
+
+function ensureAssetBlobs() {
+  const urls = [...new Set((content.value || '').match(ASSET_URL_RE) || [])];
+  for (const url of urls) {
+    if (assetBlobs.value.has(url) || pendingAssets.has(url)) continue;
+    pendingAssets.add(url);
+    assetLoading.value += 1;
+    api.getAssetBlobUrl(url)
+      .then((blobUrl) => {
+        const next = new Map(assetBlobs.value);
+        next.set(url, blobUrl);
+        assetBlobs.value = next;
+      })
+      .catch(() => {
+        const next = new Map(assetBlobs.value);
+        next.set(url, '');
+        assetBlobs.value = next;
+      })
+      .finally(() => {
+        pendingAssets.delete(url);
+        assetLoading.value = Math.max(0, assetLoading.value - 1);
+      });
+  }
+}
 
 // 移除编辑器内置的「仅预览」按钮，模式切换统一由标题栏按钮控制
 const editorToolbar = [
@@ -31,6 +86,7 @@ let applying = false;
 
 watch(() => props.node?.nodeId, async (id) => {
   clearTimeout(timer);
+  clearAssetBlobs();
   conflictOpen.value = false;
   previewOnly.value = true;
   if (!id) {
@@ -56,6 +112,7 @@ watch(() => props.node?.nodeId, async (id) => {
 }, { immediate: true });
 
 watch(content, () => {
+  ensureAssetBlobs();
   if (applying) return;
   dirty.value = true;
   status.value = '有未保存修改';
@@ -149,6 +206,7 @@ onMounted(() => window.addEventListener('keydown', onGlobalKeydown));
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown);
   clearTimeout(timer);
+  clearAssetBlobs();
 });
 </script>
 
@@ -169,16 +227,17 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <div class="editor-body">
+      <div v-if="assetLoading" class="asset-loading">正在解密文档图片…</div>
       <md-preview
-        v-if="previewOnly"
-        v-model="content"
+        v-else-if="previewOnly"
+        v-model="renderContent"
         editor-id="workspace-md-preview"
         theme="light"
         preview-theme="vuepress"
       />
       <md-editor
         v-else
-        v-model="content"
+        v-model="renderContent"
         editor-id="workspace-md-editor"
         theme="light"
         preview-theme="vuepress"
@@ -221,6 +280,7 @@ onBeforeUnmount(() => {
 .save-status.dirty { color: #d97706; }
 .editor-body { flex: 1; min-height: 0; background: #fff; }
 .editor-body :deep(.md-editor) { height: 100%; }
+.asset-loading { height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .editor-empty {
   flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: var(--muted); background: #fff;
