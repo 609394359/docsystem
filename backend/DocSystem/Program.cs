@@ -13,6 +13,7 @@ builder.Services.AddSingleton<AtomicFileStorage>();
 builder.Services.AddSingleton<AccountStore>();
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton<AuthTokens>();
+builder.Services.AddSingleton<CryptoService>();
 builder.Services.AddHostedService<CleanupWorker>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -51,6 +52,7 @@ app.Use(async (context, next) =>
     }
 });
 
+app.UseMiddleware<EncryptionMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<InitGateMiddleware>();
 app.UseAuthorization();
@@ -59,6 +61,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 var api = app.MapGroup("/api");
+CryptoEndpoints.Map(api);
 SystemEndpoints.Map(api);
 AuthEndpoints.Map(api);
 AdminEndpoints.Map(api);

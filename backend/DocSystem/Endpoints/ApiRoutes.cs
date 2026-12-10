@@ -6,7 +6,9 @@ public static class ApiRoutes
     [
         "/api/system/status",
         "/api/system/init",
-        "/api/auth/login"
+        "/api/auth/login",
+        "/api/crypto/public-key",
+        "/api/crypto/session"
     ];
 }
 

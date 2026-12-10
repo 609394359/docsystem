@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using DocSystem.Services;
 
 namespace DocSystem.Endpoints;
@@ -17,32 +16,36 @@ public static class AssetEndpoints
     {
         var group = api.MapGroup("/assets").RequireAuthorization();
 
-        group.MapPost("/upload", async (IFormFile file, HttpContext context, AppPaths paths, AtomicFileStorage storage) =>
+        // 文件字节经加密 JSON 提交，避免 multipart 明文传输
+        group.MapPost("/upload", async (UploadImageRequest request, HttpContext context, AppPaths paths, AtomicFileStorage storage) =>
         {
             var userId = TreeEndpoints.CurrentUserId(context);
-            if (file is null || file.Length == 0)
-                return Results.BadRequest(new { message = "未上传文件" });
-            if (file.Length > 5L * 1024 * 1024)
+            byte[] bytes;
+            try
+            {
+                bytes = Convert.FromBase64String(request.Data);
+            }
+            catch (FormatException)
+            {
+                return Results.BadRequest(new { message = "图片数据格式错误" });
+            }
+            if (bytes.Length == 0) return Results.BadRequest(new { message = "未上传文件" });
+            if (bytes.Length > 5L * 1024 * 1024)
                 return Results.BadRequest(new { message = "图片大小不能超过 5MB" });
 
-            var buffer = new byte[12];
-            await using (var input = file.OpenReadStream())
-            {
-                var read = await input.ReadAsync(buffer);
-                if (read < 8) return Results.BadRequest(new { message = "文件内容不是有效图片" });
-            }
-            var ext = DetectExtension(buffer);
+            var head = new byte[12];
+            Array.Copy(bytes, head, Math.Min(bytes.Length, head.Length));
+            var ext = DetectExtension(head);
             if (ext is null)
                 return Results.BadRequest(new { message = "仅支持 jpeg、png、gif、webp 格式" });
 
             var fileName = $"{Guid.NewGuid():N}.{ext}";
-            usersDir(paths, userId);
-            using var stream = new MemoryStream();
-            await file.CopyToAsync(stream);
-            await storage.WriteBytesAsync(Path.Combine(paths.AssetsDir(userId), fileName), stream.ToArray());
+            Directory.CreateDirectory(paths.AssetsDir(userId));
+            await storage.WriteBytesAsync(Path.Combine(paths.AssetsDir(userId), fileName), bytes);
             return Results.Ok(new { url = $"/api/assets/{fileName}" });
-        }).DisableAntiforgery(); // CSRF 由 SessionValidationMiddleware 统一校验
+        });
 
+        // 图片内容以加密 JSON 返回，前端解密后生成 Blob URL 渲染
         group.MapGet("/{fileName}", async (string fileName, HttpContext context, AppPaths paths) =>
         {
             var userId = TreeEndpoints.CurrentUserId(context);
@@ -53,14 +56,15 @@ public static class AssetEndpoints
             if (!File.Exists(path)) return Results.NotFound();
 
             var ext = Path.GetExtension(fileName)[1..];
-            context.Response.Headers.CacheControl = "private, max-age=86400";
-            return Results.File(path, ContentTypes[ext]);
+            var bytes = await File.ReadAllBytesAsync(path);
+            context.Response.Headers.CacheControl = "private, no-store";
+            return Results.Json(new { contentType = ContentTypes[ext], data = Convert.ToBase64String(bytes) });
         });
 
         return group;
     }
 
-    private static void usersDir(AppPaths paths, string userId) => Directory.CreateDirectory(paths.AssetsDir(userId));
+    public sealed record UploadImageRequest(string FileName, string ContentType, string Data);
 
     private static string? DetectExtension(byte[] head)
     {
