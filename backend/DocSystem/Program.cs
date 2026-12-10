@@ -47,8 +47,16 @@ app.Use(async (context, next) =>
         if (context.Response.HasStarted) return;
         context.Response.Clear();
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        context.Response.ContentType = "application/json";
-        await context.Response.WriteAsJsonAsync(new { message = "服务器内部错误" }, JsonOpts.Options);
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            // /api 交互不允许明文响应体；兜底异常只保留状态码。
+            context.Response.ContentLength = 0;
+        }
+        else
+        {
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new { message = "服务器内部错误" }, JsonOpts.Options);
+        }
     }
 });
 

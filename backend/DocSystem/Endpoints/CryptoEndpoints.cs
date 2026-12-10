@@ -15,7 +15,7 @@ public static class CryptoEndpoints
         group.MapPost("/session", (SessionRequest request, HttpContext context, CryptoService crypto) =>
         {
             if (!string.Equals(request.KeyId, crypto.KeyId, StringComparison.Ordinal))
-                return Results.BadRequest(new { message = "公钥已更新，请重新获取" });
+                return Results.StatusCode(StatusCodes.Status400BadRequest);
 
             byte[] key;
             try
@@ -24,7 +24,8 @@ public static class CryptoEndpoints
             }
             catch (CryptographicException)
             {
-                return Results.BadRequest(new { message = "会话密钥无效" });
+                // 协商尚未完成，没有可用密钥；错误只保留状态码，不回明文。
+                return Results.StatusCode(StatusCodes.Status400BadRequest);
             }
 
             var sessionId = crypto.CreateSession(key);

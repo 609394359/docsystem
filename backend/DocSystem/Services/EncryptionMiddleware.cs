@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DocSystem.Models;
 
 namespace DocSystem.Services;
 
@@ -32,10 +31,10 @@ public sealed class EncryptionMiddleware(RequestDelegate next, ILogger<Encryptio
             var sessionId = context.Request.Headers[SessionHeader].ToString();
             if (string.IsNullOrWhiteSpace(sessionId) || !crypto.TryGetSession(sessionId, out var cached))
             {
+                // 没有可用会话密钥，无法加密响应；只返回状态码与重试标记，不写任何明文。
                 context.Response.StatusCode = InvalidSessionStatus;
                 context.Response.Headers[InvalidHeader] = "1";
-                context.Response.ContentType = "application/json";
-                await context.Response.WriteAsJsonAsync(new { message = "加密会话缺失或已过期" }, JsonOpts.Options);
+                context.Response.ContentLength = 0;
                 return;
             }
             key = cached;
@@ -43,8 +42,7 @@ public sealed class EncryptionMiddleware(RequestDelegate next, ILogger<Encryptio
             if (context.Request.ContentLength is > 0 && !await TryDecryptRequestBodyAsync(context, key))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                context.Response.ContentType = "application/json";
-                await context.Response.WriteAsJsonAsync(new { message = "加密请求数据无效" }, JsonOpts.Options);
+                context.Response.ContentLength = 0;
                 return;
             }
         }
@@ -71,7 +69,7 @@ public sealed class EncryptionMiddleware(RequestDelegate next, ILogger<Encryptio
 
         if (context.Response.StatusCode is StatusCodes.Status204NoContent or StatusCodes.Status304NotModified)
         {
-            await originalBody.WriteAsync(buffer.ToArray());
+            context.Response.ContentLength = 0;
             return;
         }
 
@@ -80,7 +78,10 @@ public sealed class EncryptionMiddleware(RequestDelegate next, ILogger<Encryptio
             : key;
         if (responseKey is null)
         {
-            await originalBody.WriteAsync(buffer.ToArray());
+            // 会话协商失败等场景没有可用密钥：丢弃缓冲区里的明文，只返回状态码与空体。
+            context.Response.Headers.Remove("Content-Length");
+            context.Response.Headers.Remove("Content-Type");
+            context.Response.ContentLength = 0;
             return;
         }
 
